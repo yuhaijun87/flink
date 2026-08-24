@@ -310,26 +310,12 @@ public class SqlFunctionUtils {
             return "";
         }
 
-        char[] data = new char[len];
-        char[] baseChars = base.toCharArray();
-        char[] padChars = pad.toCharArray();
+        final int baseEnd = endOfCodePoints(base, len);
+        final int padChars = padLength(pad, len - base.codePointCount(0, baseEnd));
+        final char[] data = new char[padChars + baseEnd];
 
-        // the length of the padding needed
-        int pos = Math.max(len - base.length(), 0);
-
-        // copy the padding
-        for (int i = 0; i < pos; i += pad.length()) {
-            for (int j = 0; j < pad.length() && j < pos - i; j++) {
-                data[i + j] = padChars[j];
-            }
-        }
-
-        // copy the base
-        int i = 0;
-        while (pos + i < len && i < base.length()) {
-            data[pos + i] = baseChars[i];
-            i += 1;
-        }
+        writePad(data, 0, pad, padChars);
+        base.getChars(0, baseEnd, data, padChars);
 
         return new String(data);
     }
@@ -345,29 +331,49 @@ public class SqlFunctionUtils {
             return "";
         }
 
-        char[] data = new char[len];
-        char[] baseChars = base.toCharArray();
-        char[] padChars = pad.toCharArray();
+        final int baseEnd = endOfCodePoints(base, len);
+        final int padChars = padLength(pad, len - base.codePointCount(0, baseEnd));
+        final char[] data = new char[baseEnd + padChars];
 
-        int pos = 0;
-
-        // copy the base
-        while (pos < base.length() && pos < len) {
-            data[pos] = baseChars[pos];
-            pos += 1;
-        }
-
-        // copy the padding
-        while (pos < len) {
-            int i = 0;
-            while (i < pad.length() && i < len - pos) {
-                data[pos + i] = padChars[i];
-                i += 1;
-            }
-            pos += pad.length();
-        }
+        base.getChars(0, baseEnd, data, 0);
+        writePad(data, baseEnd, pad, padChars);
 
         return new String(data);
+    }
+
+    /** Index just past the first count code points of str, or its end if str holds fewer. */
+    private static int endOfCodePoints(String str, int count) {
+        final int length = str.length();
+        int index = 0;
+        for (int i = 0; i < count && index < length; i++) {
+            index += Character.charCount(str.codePointAt(index));
+        }
+        return index;
+    }
+
+    /** Number of chars taken by count code points of pad repeated cyclically. */
+    private static int padLength(String pad, int count) {
+        final int padLen = pad.length();
+        final int cycle = pad.codePointCount(0, padLen);
+        return (count / cycle) * padLen + endOfCodePoints(pad, count % cycle);
+    }
+
+    /** Writes chars characters into data at pos, repeating pad cyclically. */
+    private static void writePad(char[] data, int pos, String pad, int chars) {
+        if (chars == 0) {
+            return;
+        }
+
+        final int padLen = pad.length();
+        final int first = Math.min(padLen, chars);
+        pad.getChars(0, first, data, pos);
+
+        int written = first;
+        while (written < chars) {
+            final int next = Math.min(written, chars - written);
+            System.arraycopy(data, pos, data, pos + written, next);
+            written += next;
+        }
     }
 
     /** Returns a string that repeats the base string n times. */
